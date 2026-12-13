@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Agriculture Assistant</title>
+<style>
+  :root {
+    --green: #2e7d32;
+    --green-light: #e8f5e9;
+    --text: #1b1b1b;
+    --border: #d9d9d9;
+  }
+  body {
+    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    max-width: 960px;
+    margin: 40px auto;
+    padding: 0 20px;
+    color: var(--text);
+    background: #fafafa;
+  }
+  h1 { color: var(--green); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .card h2 { margin-top: 0; font-size: 1.1rem; }
+  label { display: block; margin: 10px 0 4px; font-size: 0.9rem; }
+  input[type=number] {
+    width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--border);
+    box-sizing: border-box;
+  }
+  button {
+    margin-top: 16px; background: var(--green); color: white; border: none;
+    padding: 10px 16px; border-radius: 8px; cursor: pointer; font-size: 0.95rem;
+  }
+  button:hover { opacity: 0.9; }
+  .result {
+    margin-top: 16px; padding: 12px; background: var(--green-light);
+    border-radius: 8px; font-size: 0.9rem; white-space: pre-wrap;
+  }
+  #preview { max-width: 100%; margin-top: 10px; border-radius: 8px; display: none; }
+</style>
+</head>
+<body>
+  <h1>🌱 Smart Agriculture Assistant</h1>
+  <p>Upload a leaf photo for disease diagnosis, or enter soil/weather metrics for a crop recommendation.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Leaf Disease Diagnosis</h2>
+      <input type="file" id="imageInput" accept="image/*">
+      <img id="preview">
+      <button onclick="diagnose()">Diagnose</button>
+      <div class="result" id="diagnoseResult" style="display:none;"></div>
+    </div>
+
+    <div class="card">
+      <h2>Crop Recommendation</h2>
+      <label>Nitrogen (N)</label><input type="number" id="N" value="90">
+      <label>Phosphorus (P)</label><input type="number" id="P" value="42">
+      <label>Potassium (K)</label><input type="number" id="K" value="43">
+      <label>Temperature (°C)</label><input type="number" id="temperature" value="21">
+      <label>Humidity (%)</label><input type="number" id="humidity" value="82">
+      <label>Soil pH</label><input type="number" id="ph" value="6.5" step="0.1">
+      <label>Rainfall (mm)</label><input type="number" id="rainfall" value="203">
+      <button onclick="recommend()">Recommend Crop</button>
+      <div class="result" id="recommendResult" style="display:none;"></div>
+    </div>
+  </div>
+
+<script>
+  const API_BASE = window.location.origin;
+
+  document.getElementById('imageInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const preview = document.getElementById('preview');
+    preview.src = URL.createObjectURL(file);
+    preview.style.display = 'block';
+  });
+
+  async function diagnose() {
+    const fileInput = document.getElementById('imageInput');
+    const resultEl = document.getElementById('diagnoseResult');
+    if (!fileInput.files[0]) {
+      alert('Please choose a leaf image first.');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('file', fileInput.files[0]);
+
+    resultEl.style.display = 'block';
+    resultEl.textContent = 'Analyzing...';
+
+    try {
+      const res = await fetch(`${API_BASE}/diagnose`, { method: 'POST', body: formData });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Request failed');
+      resultEl.textContent =
+        `Diagnosis: ${data.prediction} (${(data.confidence * 100).toFixed(1)}% confidence)\n\n` +
+        `Top predictions:\n` +
+        data.top_predictions.map(p => `  ${p.label}: ${(p.confidence * 100).toFixed(1)}%`).join('\n');
+    } catch (err) {
+      resultEl.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  async function recommend() {
+    const payload = {
+      N: parseFloat(document.getElementById('N').value),
+      P: parseFloat(document.getElementById('P').value),
+      K: parseFloat(document.getElementById('K').value),
+      temperature: parseFloat(document.getElementById('temperature').value),
+      humidity: parseFloat(document.getElementById('humidity').value),
+      ph: parseFloat(document.getElementById('ph').value),
+      rainfall: parseFloat(document.getElementById('rainfall').value),
+      top_k: 3
+    };
+    const resultEl = document.getElementById('recommendResult');
+    resultEl.style.display = 'block';
+    resultEl.textContent = 'Computing...';
+
+    try {
+      const res = await fetch(`${API_BASE}/recommend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Request failed');
+      resultEl.textContent = 'Recommended crops:\n' +
+        data.recommendations.map(r => `  ${r.crop}: ${(r.confidence * 100).toFixed(1)}%`).join('\n');
+    } catch (err) {
+      resultEl.textContent = 'Error: ' + err.message;
+    }
+  }
+</script>
+</body>
+</html>
